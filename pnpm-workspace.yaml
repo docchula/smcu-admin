@@ -9,3 +9,7 @@ minimumReleaseAgeExclude:
 # peer, which still resolves 2.8.1. Drop this once vite ships a patched range.
 overrides:
   yaml: '>=2.8.3'
+  # postcss-selector-parser <7.1.6 has quadratic selector parsing
+  # (GHSA-rj75-hqrm-r3gf). It reaches us via @tailwindcss/typography, which
+  # still pins an older range. Drop this once typography ships a patched range.
+  postcss-selector-parser: '>=7.1.6'
