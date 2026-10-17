@@ -19,6 +19,14 @@ describe('index', function () {
                 ->has('list.data'));
     });
 
+    test('the index exposes the download flag for the compare participants link', function () {
+        actingAsStudent();
+        $this->get('/projects')->assertInertia(fn(AssertableInertia $page) => $page->where('can_download', false));
+
+        actingAsUserWithRoles('download');
+        $this->get('/projects')->assertInertia(fn(AssertableInertia $page) => $page->where('can_download', true));
+    });
+
     test('the index paginates fifteen projects per page', function () {
         actingAsStudent();
         Project::factory()->count(20)->create(['year' => Helper::buddhistYear()]);
@@ -191,5 +199,65 @@ describe('advisor list endpoint', function () {
         $this->get('/advisor-list')
             ->assertOk()
             ->assertJson(['อ.สมชาย ประเสริฐ']);
+    });
+});
+
+describe('compare participants page', function () {
+    test('is restricted to users with the download role', function () {
+        actingAsStudent();
+        $this->get('/projects/compare-participants')->assertForbidden();
+
+        actingAsUserWithRoles('view_transcript');
+        $this->get('/projects/compare-participants')->assertForbidden();
+
+        actingAsUserWithRoles('download');
+        $this->get('/projects/compare-participants')->assertOk();
+    });
+
+    test('lists each student once with their role in every selected project', function () {
+        actingAsUserWithRoles('download');
+        [$first, $second, $unselected] = Project::factory()->count(3)->create();
+        $student = User::factory()->create(['student_id' => '6630000021']);
+        $first->participants()->create(['user_id' => $student->id, 'type' => 'organizer']);
+        $second->participants()->create(['user_id' => $student->id, 'type' => 'attendee']);
+        $unselected->participants()->create(['user_id' => User::factory()->create()->id, 'type' => 'staff']);
+
+        $this->get('/projects/compare-participants?'.http_build_query(['projects' => [$second->id, $first->id]]))
+            ->assertInertia(fn(AssertableInertia $page) => $page
+                ->component('ProjectCompareParticipants')
+                ->where('projects.0.id', $first->id)
+                ->where('projects.1.id', $second->id)
+                ->has('students', 1)
+                ->where('students.0.student_id', '6630000021')
+                ->where('students.0.participations', [$first->id => 'organizer', $second->id => 'attendee']));
+    });
+
+    test('sorts students by their role in the latest project', function () {
+        actingAsUserWithRoles('download');
+        [$older, $latest] = Project::factory()->count(2)->create();
+        $notInLatest = User::factory()->create(['student_id' => '6630000011']);
+        $attendee = User::factory()->create(['student_id' => '6630000012']);
+        $organizer = User::factory()->create(['student_id' => '6630000013']);
+        $older->participants()->create(['user_id' => $notInLatest->id, 'type' => 'organizer']);
+        $latest->participants()->create(['user_id' => $attendee->id, 'type' => 'attendee']);
+        $latest->participants()->create(['user_id' => $organizer->id, 'type' => 'organizer']);
+
+        $this->get('/projects/compare-participants?'.http_build_query(['projects' => [$latest->id, $older->id]]))
+            ->assertInertia(fn(AssertableInertia $page) => $page
+                ->where('students.0.id', $organizer->id)
+                ->where('students.1.id', $attendee->id)
+                ->where('students.2.id', $notInLatest->id));
+    });
+
+    test('keeps the highest-ranked role when a student is listed twice in a project', function () {
+        actingAsUserWithRoles('download');
+        $project = Project::factory()->create();
+        $student = User::factory()->create();
+        $project->participants()->create(['user_id' => $student->id, 'type' => 'attendee']);
+        $project->participants()->create(['user_id' => $student->id, 'type' => 'staff']);
+
+        $this->get('/projects/compare-participants?'.http_build_query(['projects' => [$project->id]]))
+            ->assertInertia(fn(AssertableInertia $page) => $page
+                ->where('students.0.participations', [$project->id => 'staff']));
     });
 });

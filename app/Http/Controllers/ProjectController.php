@@ -51,6 +51,7 @@ class ProjectController extends Controller {
             'is_admin' => $request->user()->can('admin-action'),
             'is_faculty' => $request->user()->can('faculty-action'),
             'can_view_transcript' => $request->user()->can('view-transcript'),
+            'can_download' => $request->user()->can('download-action'),
         ]);
     }
 
@@ -101,6 +102,58 @@ class ProjectController extends Controller {
                 ->whereBetween('period_start', [now()->subMonths(3), now()->addYear()])
                 ->orWhereBetween('period_end', [now()->subMonths(3), now()->addYear()])
                 ->get(),
+        ]);
+    }
+
+    /**
+     * Compare participants between selected projects, one row per student.
+     */
+    public function compareParticipants(Request $request): Response {
+        $this->authorize('download-action');
+        $validated = $this->validate($request, [
+            'projects' => 'nullable|array|max:30',
+            'projects.*' => 'integer',
+        ]);
+        $projectIds = array_values(array_unique($validated['projects'] ?? []));
+
+        $projects = Project::query()
+            ->select('id', 'year', 'number', 'name', 'period_start', 'period_end')
+            ->whereIn('id', $projectIds)
+            ->with([
+                'participants' => function ($query) {
+                    $query->select('id', 'user_id', 'project_id', 'project_type', 'type')->with('user:id,name,student_id');
+                },
+            ])
+            ->orderBy('id')
+            ->get();
+        $latestProjectId = $projects->last()?->id;
+
+        $students = $projects
+            ->flatMap(fn(Project $project) => $project->participants->whereNotNull('user')->map(fn(ProjectParticipant $participant) => [
+                'project_id' => $project->id,
+                'type' => $participant->type,
+                'user' => $participant->user,
+            ]))
+            ->groupBy(fn(array $row) => $row['user']->id)
+            ->map(fn(Collection $rows) => [
+                'id' => $rows->first()['user']->id,
+                'name' => $rows->first()['user']->name,
+                'student_id' => $rows->first()['user']->student_id,
+                'participations' => $rows->sortBy(fn(array $row) => ProjectParticipant::TYPES_RANK[$row['type']] ?? 99)
+                    ->unique('project_id')
+                    ->mapWithKeys(fn(array $row) => [$row['project_id'] => $row['type']]),
+            ])
+            ->sortBy([
+                fn(array $a, array $b) => (ProjectParticipant::TYPES_RANK[$a['participations'][$latestProjectId] ?? null] ?? 99)
+                    <=> (ProjectParticipant::TYPES_RANK[$b['participations'][$latestProjectId] ?? null] ?? 99),
+                ['student_id', 'asc'],
+                ['name', 'asc'],
+            ])
+            ->values();
+
+        return Inertia::render('ProjectCompareParticipants', [
+            'projects' => $projects->map(fn(Project $project) => $project->setRelations([])),
+            'students' => $students,
         ]);
     }
 

@@ -55,6 +55,7 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     Route::get('projects/agenda', [ProjectController::class, 'indexAgenda'])->name('projects.indexAgenda');
     Route::get('projects/by_year', [ProjectController::class, 'indexOfYear'])->name('projects.indexOfYear');
     Route::get('projects/budget', [ProjectController::class, 'indexBudget'])->name('projects.budget');
+    Route::get('projects/compare-participants', [ProjectController::class, 'compareParticipants'])->name('projects.compareParticipants');
     Route::resources([
         'documents' => DocumentController::class,
         'projects' => ProjectController::class,

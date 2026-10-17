@@ -109,6 +109,20 @@
                                         </button>
                                     </MenuItem>
                                 </Link>
+                                <Link v-if="can_download" :href="route('projects.compareParticipants')">
+                                    <MenuItem v-slot="{ active }">
+                                        <button
+                                            :class="[active ? 'bg-yellow-500 text-white' : 'text-yellow-600', 'group flex w-full items-center rounded-md px-2 py-2 text-sm cursor-pointer',]"
+                                        >
+                                            <UsersIcon
+                                                :active="active"
+                                                class="mr-2 h-5 w-5"
+                                                aria-hidden="true"
+                                            />
+                                            เปรียบเทียบนิสิต
+                                        </button>
+                                    </MenuItem>
+                                </Link>
                                 <Link v-if="is_admin" :href="route('projects.budget')">
                                     <MenuItem v-slot="{ active }">
                                         <button
@@ -196,7 +210,7 @@ import AppLayout from '@/Layouts/AppLayout.vue'
 import SearchInput from "@/Components/SearchInput.vue";
 import SDGBadge from "@/Components/SDGBadge.vue";
 import Pagination from "@/Components/Pagination.vue";
-import {Bars4Icon, CalculatorIcon, CalendarDaysIcon, CheckBadgeIcon, DocumentChartBarIcon, PlusIcon} from "@heroicons/vue/20/solid";
+import {Bars4Icon, CalculatorIcon, CalendarDaysIcon, CheckBadgeIcon, DocumentChartBarIcon, PlusIcon, UsersIcon} from "@heroicons/vue/20/solid";
 import {DocumentTextIcon} from "@heroicons/vue/24/outline";
 import {Menu, MenuButton, MenuItem, MenuItems} from '@headlessui/vue'
 import {Head, Link, router} from '@inertiajs/vue3'
@@ -212,6 +226,7 @@ const props = defineProps({
     is_admin: Boolean,
     is_faculty: Boolean,
     can_view_transcript: Boolean,
+    can_download: Boolean,
 });
 const searchKeyword = ref(props.keyword ?? "");
 const searchMessage = ref('');

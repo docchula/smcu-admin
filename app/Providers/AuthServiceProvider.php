@@ -40,7 +40,7 @@ class AuthServiceProvider extends ServiceProvider
         });
         Gate::define('download-action', function (User $user) {
             // Role: Student Affairs officers and authorized students -> download documents
-            return in_array('download', $user->roles_array);
+            return in_array('download', $user->roles_array) or in_array('faculty', $user->roles_array) or in_array('admin', $user->roles_array);
         });
         Gate::define('update-document', function (User $user, Document $document) {
             return is_null($document->id) OR ($document->user_id === $user->id) OR $user->can('admin-action');

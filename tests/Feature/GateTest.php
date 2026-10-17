@@ -21,9 +21,12 @@ describe('role gates', function () {
             ->and(Gate::forUser(userWithRoles('admin'))->allows('faculty-action'))->toBeFalse();
     });
 
-    test('download-action requires the download role', function () {
+    test('download-action is granted to the download, faculty, or admin role', function () {
         expect(Gate::forUser(userWithRoles('download'))->allows('download-action'))->toBeTrue()
-            ->and(Gate::forUser(userWithRoles('admin'))->allows('download-action'))->toBeFalse();
+            ->and(Gate::forUser(userWithRoles('faculty'))->allows('download-action'))->toBeTrue()
+            ->and(Gate::forUser(userWithRoles('admin'))->allows('download-action'))->toBeTrue()
+            ->and(Gate::forUser(userWithRoles('view_transcript'))->allows('download-action'))->toBeFalse()
+            ->and(Gate::forUser(userWithRoles())->allows('download-action'))->toBeFalse();
     });
 
     test('create-activity is granted to faculty or activity officers', function () {
