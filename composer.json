@@ -21,7 +21,7 @@
         "laravel/tinker": "^3.0",
         "mll-lab/laravel-graphiql": "^4.0",
         "nuwave/lighthouse": "^6.63",
-        "openpsa/ranger": "^0.6",
+        "openpsa/ranger": "^0.7",
         "overtrue/laravel-keycloak-guard": "dev-master",
         "phpoffice/phpspreadsheet": "^5.0",
         "phpoffice/phpword": "^1.2",
