@@ -1,7 +1,10 @@
+/.agents
 /.claude
 /.idea
+/.junie
 /.phpunit.cache
 /.pnpm-store
+/.zed
 /api_demo.php
 /node_modules
 /public/hot
@@ -24,6 +27,7 @@
 .mcp.json
 .phpunit.result.cache
 _lighthouse_ide_helper.php
+AGENTS.md
 boost.json
 CLAUDE.md
 docker-compose.override.yml
