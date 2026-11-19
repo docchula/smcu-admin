@@ -54,6 +54,7 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     // Resource controller : https://laravel.com/docs/8.x/controllers#resource-controllers
     Route::get('projects/agenda', [ProjectController::class, 'indexAgenda'])->name('projects.indexAgenda');
     Route::get('projects/by_year', [ProjectController::class, 'indexOfYear'])->name('projects.indexOfYear');
+    Route::get('projects/by_year/export', [ProjectController::class, 'exportOfYear'])->name('projects.exportOfYear');
     Route::get('projects/budget', [ProjectController::class, 'indexBudget'])->name('projects.budget');
     Route::get('projects/compare-participants', [ProjectController::class, 'compareParticipants'])->name('projects.compareParticipants');
     Route::resources([

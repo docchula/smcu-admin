@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,6 +30,8 @@ use PhpOffice\PhpWord\Exception\CopyFileException;
 use PhpOffice\PhpWord\Exception\CreateTemporaryFileException;
 use PhpOffice\PhpWord\TemplateProcessor;
 use Spatie\SimpleExcel\SimpleExcelReader;
+use Spatie\SimpleExcel\SimpleExcelWriter;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 use VestaClient;
 
@@ -55,19 +58,94 @@ class ProjectController extends Controller {
         ]);
     }
 
+    /**
+     * Columns available in the year-summary Excel export, keyed by request value.
+     *
+     * @var array<string, string>
+     */
+    public const YEAR_EXPORT_COLUMNS = [
+        'number' => 'เลขที่',
+        'name' => 'ชื่อ',
+        'department' => 'ส่วนงาน',
+        'period_start' => 'วันที่เริ่ม',
+        'period_end' => 'วันที่สิ้นสุด',
+        'advisor' => 'อาจารย์ที่ปรึกษา',
+        'background' => 'หลักการและเหตุผล',
+        'aims' => 'วัตถุประสงค์',
+        'sdgs' => 'SDGs',
+        'participants_count' => 'จำนวนผู้เกี่ยวข้อง',
+        'approval_document' => 'เอกสารขออนุมัติ',
+        'summary_document' => 'เอกสารสรุปผล',
+    ];
+
     public function indexOfYear(Request $request): Response {
         $keyword = $request->input('search');
 
         return Inertia::render('ProjectYearIndex', [
-            'list' => Project::searchQuery($keyword)->addSelect(['advisor', 'sdgs'])->with([
-                'documents' => function ($query) {
-                    $query->select('id', 'year', 'number', 'number_to', 'title', 'tag', 'project_id');
-                    $query->whereNotNull('tag');
-                }
-            ])->withCount('participants')->orderBy('department_id')->orderByDesc('id')->limit(500)->get()->groupBy('department_id'),
+            'list' => $this->yearSummaryProjects($keyword)->groupBy('department_id'),
             'keyword' => $keyword,
             'static_departments' => Department::optionList(),
+            'export_columns' => self::YEAR_EXPORT_COLUMNS,
         ]);
+    }
+
+    /**
+     * Download the projects shown on the year summary page as an Excel file, one row per project.
+     */
+    public function exportOfYear(Request $request): BinaryFileResponse {
+        $validated = $this->validate($request, [
+            'search' => 'nullable|string',
+            'columns' => 'required|array|min:1',
+            'columns.*' => ['string', Rule::in(array_keys(self::YEAR_EXPORT_COLUMNS))],
+        ]);
+        $columns = array_values(array_intersect(array_keys(self::YEAR_EXPORT_COLUMNS), $validated['columns']));
+
+        $tmpPath = sys_get_temp_dir().'/project-year-export-'.Str::uuid().'.xlsx';
+        $writer = SimpleExcelWriter::create($tmpPath)
+            ->addHeader(array_map(fn(string $column) => self::YEAR_EXPORT_COLUMNS[$column], $columns));
+        $textColumns = array_values(array_intersect(['background', 'aims'], $columns));
+        foreach ($this->yearSummaryProjects($validated['search'] ?? null, $textColumns) as $project) {
+            $writer->addRow(array_map(fn(string $column) => $this->yearExportCell($project, $column), $columns));
+        }
+        $writer->close();
+
+        return response()->download($tmpPath, 'Projects '.now()->format('Y-m-d').'.xlsx')->deleteFileAfterSend();
+    }
+
+    /**
+     * Projects listed on the year summary page, ordered by department.
+     *
+     * @param  list<string>  $extraColumns  Additional project columns to select, e.g. long text fields only needed for export.
+     * @return Collection<int, Project>
+     */
+    private function yearSummaryProjects(?string $keyword, array $extraColumns = []): Collection {
+        return Project::searchQuery($keyword)->addSelect(['advisor', 'sdgs', ...$extraColumns])->with([
+            'documents' => function ($query) {
+                $query->select('id', 'year', 'number', 'number_to', 'title', 'tag', 'project_id');
+                $query->whereNotNull('tag');
+            }
+        ])->withCount('participants')->orderBy('department_id')->orderByDesc('id')->limit(500)->get();
+    }
+
+    private function yearExportCell(Project $project, string $column): string|int|null {
+        $documentNumbers = fn(string $tag) => $project->documents->where('tag', $tag)
+            ->map(fn($document) => $document->number.($document->number_to ? '-'.$document->number_to : '').'/'.$document->year)
+            ->join(', ');
+
+        return match ($column) {
+            'number' => $project->getNumber(),
+            'name' => $project->name,
+            'department' => $project->department?->name,
+            'period_start' => $project->period_start?->format('Y-m-d'),
+            'period_end' => $project->period_end?->format('Y-m-d'),
+            'advisor' => $project->advisor,
+            'background' => $project->background,
+            'aims' => $project->aims,
+            'sdgs' => implode(', ', $project->sdgs ?? []),
+            'participants_count' => $project->participants_count,
+            'approval_document' => $documentNumbers('approval'),
+            'summary_document' => $documentNumbers('summary'),
+        };
     }
 
     public function indexBudget(Request $request): Response {

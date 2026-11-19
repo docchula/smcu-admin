@@ -14,7 +14,13 @@
 
         <div class="max-w-7xl mx-auto py-10 sm:px-6 lg:px-8">
             <search-input class="mb-4" v-model="searchKeyword" :status="searchMessage"/>
-            <p class="text-xs text-gray-300"><a class="cursor-pointer" @click="toggleTableMode">แสดงแบบตาราง</a></p>
+            <div class="flex items-center justify-between mb-2">
+                <p class="text-xs text-gray-300"><a class="cursor-pointer" @click="toggleTableMode">แสดงแบบตาราง</a></p>
+                <jet-secondary-button @click="showExportModal = true" class="cursor-pointer">
+                    <ArrowDownTrayIcon class="h-4 w-4 mr-1"/>
+                    Export as XLSX
+                </jet-secondary-button>
+            </div>
             <div v-if="list" class="shadow-sm overflow-hidden border-b border-gray-200 sm:rounded-lg">
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
@@ -100,6 +106,33 @@
                 </table>
             </div>
         </div>
+
+        <jet-dialog-modal :show="showExportModal" @close="showExportModal = false">
+            <template #title>
+                ดาวน์โหลดรายชื่อโครงการ
+            </template>
+
+            <template #content>
+                <p class="text-sm text-gray-600 mb-4">เลือกข้อมูลที่ต้องการส่งออก (1 แถวต่อ 1 โครงการ)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label v-for="(label, column) in export_columns" :key="column" class="flex items-center">
+                        <jet-checkbox :value="column" v-model:checked="exportColumns"/>
+                        <span class="ml-2 text-sm text-gray-700">{{ label }}</span>
+                    </label>
+                </div>
+            </template>
+
+            <template #footer>
+                <jet-secondary-button @click="showExportModal = false">
+                    ยกเลิก
+                </jet-secondary-button>
+                <a :href="exportUrl" @click="showExportModal = false"
+                   class="ml-2 inline-flex items-center px-4 py-2 bg-gray-800 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-700"
+                   :class="{'opacity-25 pointer-events-none': exportColumns.length === 0}">
+                    ดาวน์โหลด
+                </a>
+            </template>
+        </jet-dialog-modal>
     </app-layout>
 </template>
 
@@ -107,7 +140,10 @@
 import AppLayout from '@/Layouts/AppLayout.vue'
 import SearchInput from "@/Components/SearchInput.vue";
 import Pagination from "@/Components/Pagination.vue";
-import {DocumentChartBarIcon, DocumentTextIcon} from "@heroicons/vue/20/solid";
+import JetCheckbox from "@/Jetstream/Checkbox.vue";
+import JetDialogModal from "@/Jetstream/DialogModal.vue";
+import JetSecondaryButton from "@/Jetstream/SecondaryButton.vue";
+import {ArrowDownTrayIcon, DocumentChartBarIcon, DocumentTextIcon} from "@heroicons/vue/20/solid";
 
 export default {
     components: {
@@ -116,13 +152,24 @@ export default {
         SearchInput,
         DocumentChartBarIcon,
         DocumentTextIcon,
+        ArrowDownTrayIcon,
+        JetCheckbox,
+        JetDialogModal,
+        JetSecondaryButton,
     },
     data() {
         return {
             searchKeyword: this.keyword ?? "",
             searchMessage: "",
-            tableMode: false
+            tableMode: false,
+            showExportModal: false,
+            exportColumns: Object.keys(this.export_columns ?? {}),
         };
+    },
+    computed: {
+        exportUrl() {
+            return this.route('projects.exportOfYear', {search: this.keyword ?? '', columns: this.exportColumns});
+        }
     },
     methods: {
         search(keyword) {
@@ -150,6 +197,7 @@ export default {
         keyword: String | null,
         list: Object,
         static_departments: Array,
+        export_columns: Object,
     }
 };
 </script>

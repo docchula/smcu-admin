@@ -2,9 +2,11 @@
 
 use App\Helper;
 use App\Models\Department;
+use App\Models\Document;
 use App\Models\Project;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia;
+use Spatie\SimpleExcel\SimpleExcelReader;
 
 describe('index', function () {
     test('the index renders with the role flags the page needs', function () {
@@ -52,6 +54,46 @@ describe('budget page', function () {
 
         actingAsAdmin();
         $this->get('/projects/budget')->assertOk();
+    });
+});
+
+describe('year summary export', function () {
+    test('exports the searched projects with only the selected columns', function () {
+        actingAsStudent();
+        $project = Project::factory()->create([
+            'name' => 'Alpha camp', 'year' => Helper::buddhistYear(), 'number' => 1, 'advisor' => 'Dr. A', 'sdgs' => [3, 4],
+        ]);
+        Document::factory()->create(['project_id' => $project->id, 'tag' => 'approval', 'year' => 2568, 'number' => 12, 'number_to' => null]);
+        Project::factory()->create(['name' => 'Beta camp', 'year' => Helper::buddhistYear(), 'number' => 2]);
+
+        $response = $this->get('/projects/by_year/export?'.http_build_query([
+            'search' => 'Alpha',
+            'columns' => ['sdgs', 'number', 'approval_document'],
+        ]))->assertOk()->assertDownload();
+
+        $rows = SimpleExcelReader::create($response->baseResponse->getFile()->getPathname(), 'xlsx')->getRows()->all();
+        expect($rows)->toBe([
+            ['เลขที่' => $project->getNumber(), 'SDGs' => '3, 4', 'เอกสารขออนุมัติ' => '12/2568'],
+        ]);
+    });
+
+    test('exports the background and aims when selected', function () {
+        actingAsStudent();
+        Project::factory()->create(['year' => Helper::buddhistYear(), 'background' => 'Some background', 'aims' => 'Some aims']);
+
+        $response = $this->get('/projects/by_year/export?'.http_build_query(['columns' => ['aims', 'background']]))->assertOk();
+
+        $rows = SimpleExcelReader::create($response->baseResponse->getFile()->getPathname(), 'xlsx')->getRows()->all();
+        expect($rows)->toBe([
+            ['หลักการและเหตุผล' => 'Some background', 'วัตถุประสงค์' => 'Some aims'],
+        ]);
+    });
+
+    test('rejects unknown or missing columns', function () {
+        actingAsStudent();
+
+        $this->get('/projects/by_year/export?'.http_build_query(['columns' => ['user_id']]))->assertSessionHasErrors('columns.0');
+        $this->get('/projects/by_year/export')->assertSessionHasErrors('columns');
     });
 });
 
