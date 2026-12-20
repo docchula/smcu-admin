@@ -12,7 +12,7 @@
         "@vitejs/plugin-vue": "^6.1.2",
         "laravel-vite-plugin": "^3.2.1",
         "lodash": "^4.18.1",
-        "playwright": "latest",
+        "playwright": "~1.65.1",
         "postcss": "^8.5.35",
         "tailwindcss": "^4.3.5",
         "vite": "^8.4.4",
