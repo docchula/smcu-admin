@@ -8,21 +8,21 @@
         "@tailwindcss/forms": "^0.5.11",
         "@tailwindcss/postcss": "^4.3.5",
         "@tailwindcss/typography": "^0.5.20",
-        "@types/lodash": "^4.17.27",
-        "@vitejs/plugin-vue": "^6.0.11",
+        "@types/lodash": "^4.17.28",
+        "@vitejs/plugin-vue": "^6.1.2",
         "laravel-vite-plugin": "^3.2.1",
         "lodash": "^4.18.1",
-        "playwright": "latest",
-        "postcss": "^8.5.33",
+        "playwright": "~1.65.1",
+        "postcss": "^8.5.35",
         "tailwindcss": "^4.3.5",
-        "vite": "^8.3.8",
-        "vue": "^3.5.45"
+        "vite": "^8.4.4",
+        "vue": "^3.5.48"
     },
     "dependencies": {
         "@headlessui/vue": "^1.7.23",
         "@heroicons/vue": "^2.2.0",
-        "@inertiajs/vue3": "^3.11.0",
-        "axios": "^1.21.1"
+        "@inertiajs/vue3": "^3.12.0",
+        "axios": "^1.22.0"
     },
     "packageManager": "pnpm@11.18.0+sha512.33d83c77da82f49fba836925c6f1b841181ec3132b670639bd012f7075f5c7cf634c5f870147c19aae7478fac01df09d8892e880454896edd23ee9b33757563c"
 }
