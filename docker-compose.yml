@@ -79,7 +79,7 @@ services:
 
 
   redis:
-    image: redis:8-alpine
+    image: cgr.dev/chainguard/redis:latest
     restart: unless-stopped
     volumes:
       - redis-cache:/data
