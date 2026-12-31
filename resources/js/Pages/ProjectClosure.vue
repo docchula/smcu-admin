@@ -353,7 +353,10 @@
                     โครงการต้องส่งรายงานผลการปฏิบัติงานตามขั้นตอน ภายใน 30 วัน จึงจะมีสิทธิ์บันทึกลงใน Activity Transcript
                 </template>
                 <template #form>
-                    <fieldset class="col-span-6">
+                    <p v-if="is_correction" class="col-span-6 text-sm text-blue-600">
+                        กำลังแก้ไขรายงานที่ส่งแล้ว สถานะการส่งและการอนุมัติจะไม่เปลี่ยน ระบบจะบันทึกประวัติการแก้ไข
+                    </p>
+                    <fieldset v-else class="col-span-6">
                         <jet-label value="ยืนยันส่งเพื่อพิจารณาบันทึกลงใน Activity Transcript หรือไม่?"/>
                         <ul class="mt-1.5 text-sm font-medium text-gray-900 bg-white border border-gray-200 rounded-lg">
                             <li class="w-full border-b border-gray-200 rounded-t-lg">
@@ -433,6 +436,7 @@ const props = defineProps({
     item: Object,
     can_submit: Boolean,
     is_faculty: Boolean,
+    is_correction: Boolean,
     warn_activity_date: Boolean,
 });
 

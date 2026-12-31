@@ -30,6 +30,9 @@
                         <a :href="route('projects.edit', {project: item.id})" target="_blank" class="ml-4 text-orange-400 hover:text-orange-600">
                             <PencilIcon class="inline-block h-4 w-4"/>
                         </a>
+                        <a :href="route('projects.closureForm', {project: item.id})" class="ml-4 text-amber-600 hover:text-amber-800">
+                            แก้ไขรายจ่ายและผลประเมิน
+                        </a>
                         <a :href="route('projects.show', {project: item.id})" target="_blank" class="ml-4 text-orange-500 hover:text-orange-700">
                             รายละเอียดโครงการ
                         </a>
