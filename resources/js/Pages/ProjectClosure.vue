@@ -353,7 +353,10 @@
                     โครงการต้องส่งรายงานผลการปฏิบัติงานตามขั้นตอน ภายใน 30 วัน จึงจะมีสิทธิ์บันทึกลงใน Activity Transcript
                 </template>
                 <template #form>
-                    <fieldset class="col-span-6">
+                    <p v-if="is_correction" class="col-span-6 text-sm text-blue-600">
+                        กำลังแก้ไขรายงานที่ส่งแล้ว สถานะการส่งและการอนุมัติจะไม่เปลี่ยน ระบบจะบันทึกประวัติการแก้ไข
+                    </p>
+                    <fieldset v-else class="col-span-6">
                         <jet-label value="ยืนยันส่งเพื่อพิจารณาบันทึกลงใน Activity Transcript หรือไม่?"/>
                         <ul class="mt-1.5 text-sm font-medium text-gray-900 bg-white border border-gray-200 rounded-lg">
                             <li class="w-full border-b border-gray-200 rounded-t-lg">
@@ -424,7 +427,8 @@ import JetInput from '@/Jetstream/Input.vue'
 import JetInputError from '@/Jetstream/InputError.vue'
 import JetLabel from '@/Jetstream/Label.vue'
 import JetSectionBorder from '@/Jetstream/SectionBorder.vue'
-import {computed} from 'vue';
+import {computed, onBeforeUnmount, onMounted} from 'vue';
+import {warnIfUnsaved} from '@/unsavedWarning';
 import {Link, useForm} from '@inertiajs/vue3'
 import {groupBy} from "lodash";
 import {PROJECT_PARTICIPANT_ROLES} from "@/static";
@@ -433,6 +437,7 @@ const props = defineProps({
     item: Object,
     can_submit: Boolean,
     is_faculty: Boolean,
+    is_correction: Boolean,
     warn_activity_date: Boolean,
 });
 
@@ -458,6 +463,13 @@ const staffCountCompliance = computed(() => {
     return participantsGrouped.value['staff'].length <= 0.66667 * (props.item.estimated_attendees ? Number(props.item.estimated_attendees) : props.item.participants.length);
 });
 
+// Unsaved changes
+let unsaved = null;
+onMounted(() => {
+    unsaved = warnIfUnsaved(() => [form.estimated_attendees, form.objectives, form.expense]);
+});
+onBeforeUnmount(() => unsaved?.stop());
+
 // Methods
 const submit = function () {
     if (form.objectives.filter(o => o.result && o.result.length > 0).length !== form.objectives.length) {
@@ -472,7 +484,9 @@ const submit = function () {
     } else {
         form.errors.expense = "";
     }
-    form.post(route('projects.closureSubmit', {project: props.item.id}));
+    form.post(route('projects.closureSubmit', {project: props.item.id}), {
+        onSuccess: () => unsaved?.markSaved(),
+    });
 };
 const generateSummaryDocument = function () {
     form.action = 'generate_document';

@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -313,6 +314,7 @@ class ProjectController extends Controller {
             'item' => $project->castDateAsDateString(),
             'static_departments' => Department::optionList(),
             'static_advisors' => Project::advisorList(),
+            'is_faculty' => Gate::allows('faculty-action'),
         ]);
     }
 
@@ -353,6 +355,10 @@ class ProjectController extends Controller {
                 [ProjectClosureStatus::NOT_SUBMITTED, ProjectClosureStatus::REJECTED_AND_RESUBMIT]) and $request->user()->cannot('faculty-action'),
             403, 'Cannot edit after submitted closure.');
 
+        // Faculty edits after the closure has been submitted are kept in the project history
+        $isLogged = $project->exists && $project->hasSubmittedClosure() && $request->user()->can('faculty-action');
+        $before = $isLogged ? $this->editableValues($project) : [];
+
         $project->fill($request->all());
         if (empty($project->user_id)) {
             $project->user_id = Auth::id();
@@ -370,7 +376,14 @@ class ProjectController extends Controller {
             $project->number = $previousRecord ? ($previousRecord->number + 1) : 1;
         }
         $existingParticipants = $project->participants;
-        $project->saveOrFail();
+        // The change and its history entry are saved together, or not at all
+        DB::transaction(function () use ($isLogged, $request, $project, $before) {
+            $project->saveOrFail();
+
+            if ($isLogged) {
+                $this->logEdit($request, $project, $before);
+            }
+        });
         if (!$project->id or !$project->hasSubmittedClosure()) {
             // Don't update participants if closure is submitted
             // Edit page only allows editing of organizers, not other types of participant.
@@ -422,6 +435,61 @@ class ProjectController extends Controller {
      * @throws CopyFileException
      * @throws CreateTemporaryFileException
      */
+    private const LOGGED_FIELDS = [
+        'name' => 'ชื่อโครงการ', 'advisor' => 'อาจารย์ที่ปรึกษา', 'department_id' => 'หน่วยงาน (รหัส)',
+        'type' => 'ประเภท', 'recurrence' => 'ความถี่', 'period_start' => 'วันเริ่ม', 'period_end' => 'วันสิ้นสุด',
+        'duration' => 'ระยะเวลา', 'estimated_attendees' => 'จำนวนผู้เข้าร่วม', 'background' => 'หลักการและเหตุผล',
+        'aims' => 'วัตถุประสงค์', 'outcomes' => 'ผลที่คาดว่าจะได้รับ', 'sdgs' => 'SDGs',
+        'objectives' => 'ตัวชี้วัด', 'expense' => 'รายจ่าย',
+    ];
+
+    private const LOGGED_COLUMNS = [
+        'name' => 'รายการ', 'type' => 'ประเภท', 'source' => 'แหล่งงบ', 'amount' => 'งบที่ขอ', 'paid' => 'จ่ายจริง',
+        'goal' => 'เป้าหมาย', 'method' => 'วิธีประเมิน', 'result' => 'ผล', 'percentage' => 'ร้อยละ',
+    ];
+
+    private function editableValues(Project $project): array {
+        $values = $project->only(array_keys(self::LOGGED_FIELDS));
+        foreach (['period_start', 'period_end'] as $field) {
+            $values[$field] = $values[$field]?->format('Y-m-d');
+        }
+
+        return $values;
+    }
+
+    private function logEdit(Request $request, Project $project, array $before): void {
+        $after = $this->editableValues($project);
+        $changes = [];
+        $compare = function (string $label, mixed $old, mixed $new) use (&$changes) {
+            $text = fn(mixed $value) => is_array($value) ? implode(', ', $value) : (string) $value;
+            if ($text($old) !== $text($new)) {
+                $short = fn(mixed $value) => Str::limit($text($value), 60) ?: '-';
+                $changes[] = $label.': '.$short($old).' → '.$short($new);
+            }
+        };
+
+        foreach (self::LOGGED_FIELDS as $field => $label) {
+            if (!in_array($field, ['objectives', 'expense'])) {
+                $compare($label, $before[$field], $after[$field]);
+                continue;
+            }
+            $old = array_values($before[$field] ?? []);
+            $new = array_values($after[$field] ?? []);
+            for ($i = 0; $i < max(count($old), count($new)); $i++) {
+                foreach (self::LOGGED_COLUMNS as $column => $columnLabel) {
+                    $compare("$label ".($i + 1)." $columnLabel", $old[$i][$column] ?? null, $new[$i][$column] ?? null);
+                }
+            }
+        }
+
+        if (empty($changes)) {
+            return;
+        }
+        activity()->causedBy($request->user())->performedOn($project)->event('faculty_edit')
+            ->withProperties(['old' => $before, 'new' => $after])
+            ->log('อาจารย์แก้ไขข้อมูลโครงการ — '.implode('; ', $changes));
+    }
+
     public function generateApprovalDocument(Request $request, Project $project) {
         $project->load('department', 'participants', 'participants.user');
         $ranger = (new Ranger('th'))->setDateType(IntlDateFormatter::LONG);

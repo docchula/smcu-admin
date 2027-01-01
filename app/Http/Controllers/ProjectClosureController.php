@@ -21,9 +21,12 @@ use Spatie\Activitylog\Models\Activity;
 class ProjectClosureController extends Controller {
     public function closureForm(Project $project): Response {
         $this->authorize('update-project', $project);
-        abort_if($project->getClosureStatus() == ProjectClosureStatus::REJECTED_RESUBMIT_EXPIRED, 403, 'Resubmit time limit expired');
-        abort_unless(in_array($project->getClosureStatus(), [ProjectClosureStatus::NOT_SUBMITTED, ProjectClosureStatus::REJECTED_AND_RESUBMIT])
-            , 403, 'Closure already submitted');
+        $isCorrection = $this->isFacultyCorrection($project);
+        if (!$isCorrection) {
+            abort_if($project->getClosureStatus() == ProjectClosureStatus::REJECTED_RESUBMIT_EXPIRED, 403, 'Resubmit time limit expired');
+            abort_unless(in_array($project->getClosureStatus(), [ProjectClosureStatus::NOT_SUBMITTED, ProjectClosureStatus::REJECTED_AND_RESUBMIT])
+                , 403, 'Closure already submitted');
+        }
 
         $project->load(['department', 'participants', 'participants.user']);
         $project->participants->transform(function (ProjectParticipant $participant) {
@@ -36,6 +39,7 @@ class ProjectClosureController extends Controller {
             'item' => $project,
             'can_submit' => $project->canSubmitClosure(),
             'is_faculty' => Gate::allows('faculty-action'),
+            'is_correction' => $isCorrection,
             'warn_activity_date' => $project->period_end?->isFuture(),
         ]);
     }
@@ -51,10 +55,16 @@ class ProjectClosureController extends Controller {
             'action' => 'nullable|string',
         ]);
         $this->authorize('update-project', $project);
-        abort_if($project->hasSubmittedClosure()
+        $isCorrection = $this->isFacultyCorrection($project);
+        abort_if(!$isCorrection and $project->hasSubmittedClosure()
             and $project->getClosureStatus() !== ProjectClosureStatus::REJECTED_AND_RESUBMIT,
             403, 'Closure already submitted.');
         $action = $request->input('action');
+        // A correction never re-submits: submit date, submitter and approval stay as they were
+        if ($isCorrection and $action == 'yes') {
+            $action = 'no';
+        }
+        $before = $project->only(['estimated_attendees', 'objectives', 'expense']);
 
         $project->objectives = $request->input('objectives');
         $project->expense = $request->input('expense');
@@ -68,11 +78,18 @@ class ProjectClosureController extends Controller {
             activity()->causedBy($request->user())->performedOn($project)
                 ->event('closure_submit')->log('ส่งยืนยันรายงานผลโครงการ และบันทึกใน Activity Transcript');
         }
-        $project->saveOrFail();
+        // A correction and its history entry are saved together, or not at all
+        DB::transaction(function () use ($isCorrection, $request, $project, $before) {
+            $project->saveOrFail();
+
+            if ($isCorrection) {
+                $this->logCorrection($request, $project, $before);
+            }
+        });
 
         if ($action == 'generate_document') {
             return Inertia::location(route('projects.generateSummaryDocument', ['project' => $project->id]));
-        } elseif ($project->closure_submitted_at) {
+        } elseif ($project->closure_submitted_at and !$isCorrection) {
             NotifyProjectVerifyJob::dispatch($project)->delay(now()->addMinutes(30));
         }
 
@@ -80,6 +97,48 @@ class ProjectClosureController extends Controller {
             ->route('projects.show', ['project' => $project->id])
             ->with('flash.banner', 'บันทึกข้อมูลรายงานผลโครงการเลขที่ '.$project->getNumber().' แล้ว')
             ->with('flash.bannerStyle', 'success');
+    }
+
+    /**
+     * Faculty editing a closure that students can no longer edit.
+     */
+    private function isFacultyCorrection(Project $project): bool {
+        return Gate::allows('faculty-action')
+            and $project->hasSubmittedClosure()
+            and $project->getClosureStatus() !== ProjectClosureStatus::REJECTED_AND_RESUBMIT;
+    }
+
+    private function logCorrection(Request $request, Project $project, array $before): void {
+        $after = $project->only(['estimated_attendees', 'objectives', 'expense']);
+        $changes = [];
+        $compare = function (string $label, mixed $old, mixed $new) use (&$changes) {
+            if ((string) $old !== (string) $new) {
+                $changes[] = $label.': '.($old ?? '-').' → '.($new ?? '-');
+            }
+        };
+
+        $compare('จำนวนผู้เข้าร่วม', $before['estimated_attendees'], $after['estimated_attendees']);
+        $fields = [
+            'expense' => ['รายจ่าย', 'name', ['name' => 'รายการ', 'amount' => 'งบที่ขอ', 'paid' => 'จ่ายจริง', 'type' => 'ประเภท', 'source' => 'แหล่งงบ']],
+            'objectives' => ['ตัวชี้วัด', 'goal', ['result' => 'ผล', 'percentage' => 'ร้อยละ']],
+        ];
+        foreach ($fields as $key => [$title, $nameKey, $columns]) {
+            $old = array_values($before[$key] ?? []);
+            $new = array_values($after[$key] ?? []);
+            for ($i = 0; $i < max(count($old), count($new)); $i++) {
+                $name = $new[$i][$nameKey] ?? $old[$i][$nameKey] ?? '';
+                foreach ($columns as $column => $label) {
+                    $compare("$title ".($i + 1)." ($name) $label", $old[$i][$column] ?? null, $new[$i][$column] ?? null);
+                }
+            }
+        }
+
+        if (empty($changes)) {
+            return;
+        }
+        activity()->causedBy($request->user())->performedOn($project)->event('closure_correction')
+            ->withProperties(['old' => $before, 'new' => $after])
+            ->log('อาจารย์แก้ไขรายงานผลโครงการ — '.implode('; ', $changes));
     }
 
     public function closureCancel(Request $request, Project $project) {

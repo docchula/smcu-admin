@@ -307,7 +307,7 @@
                     </a>
                 </template>
                 <template #form>
-                    <p v-if="!canEditParticipants" class="col-span-6 mb-2 text-red-700">ไม่อนุญาตให้แก้ไขข้อมูลงบประมาณในหน้านี้</p>
+                    <p v-if="!canEditParticipants && !is_faculty" class="col-span-6 mb-2 text-red-700">ไม่อนุญาตให้แก้ไขข้อมูลงบประมาณในหน้านี้</p>
                     <template v-else>
                     <table v-if="expense.length > 0" class="col-span-6 divide-y divide-gray-200">
                         <thead>
@@ -446,6 +446,10 @@
                     <div class="col-span-6">
                         <p v-if="organizers.length === 0" class="mb-2 text-red-800">กรุณาเพิ่มนิสิตผู้รับผิดชอบโครงการ</p>
                         <p v-if="!canEditParticipants" class="mb-2 text-red-700">ไม่อนุญาตให้แก้ไขรายชื่อ</p>
+                        <p v-if="is_faculty && item.closure_submitted_at && item.closure_status >= 0 && item.closure_status < 10"
+                           class="mb-2 text-sm text-gray-600">
+                            เพิ่มนิสิตหรือเปลี่ยนบทบาทได้ที่หน้าอนุมัติ
+                        </p>
                         <jet-button class="bg-purple-500 hover:bg-purple-600 focus:border-purple-900"
                                     :disabled="form.processing" v-if="canEditParticipants"
                                     type="button" @click="showStudentIdDialog = true">
@@ -504,6 +508,7 @@ import StudentIdDialog from "../Components/StudentIdDialog.vue";
 import Combobox from "../Components/Combobox.vue";
 import SDGSelector from "@/Components/SDGSelector.vue";
 import {Head} from "@inertiajs/vue3";
+import {warnIfUnsaved} from "@/unsavedWarning";
 
 export default {
     components: {
@@ -562,6 +567,14 @@ export default {
         },
     },
 
+    mounted() {
+        this.unsaved = warnIfUnsaved(() => [this.form.data(), this.objectives, this.expense, this.organizers]);
+    },
+
+    beforeUnmount() {
+        this.unsaved?.stop();
+    },
+
     methods: {
         addOrganizer(student) {
             if (!this.organizers.find(s => s.student_id === student.student_id)) {
@@ -577,8 +590,9 @@ export default {
                 organizers: this.organizers,
             })).post(this.item.id
                 ? this.route('projects.update', {project: this.item.id})
-                : this.route('projects.store')
-            )
+                : this.route('projects.store'), {
+                onSuccess: () => this.unsaved?.markSaved(),
+            })
         },
         forAcademicPresentation() {
             this.form.type = 'once';
@@ -598,6 +612,7 @@ export default {
         item: Object,
         static_departments: Array,
         static_advisors: Array,
+        is_faculty: Boolean,
     }
 };
 </script>
