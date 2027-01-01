@@ -78,11 +78,14 @@ class ProjectClosureController extends Controller {
             activity()->causedBy($request->user())->performedOn($project)
                 ->event('closure_submit')->log('ส่งยืนยันรายงานผลโครงการ และบันทึกใน Activity Transcript');
         }
-        $project->saveOrFail();
+        // A correction and its history entry are saved together, or not at all
+        DB::transaction(function () use ($isCorrection, $request, $project, $before) {
+            $project->saveOrFail();
 
-        if ($isCorrection) {
-            $this->logCorrection($request, $project, $before);
-        }
+            if ($isCorrection) {
+                $this->logCorrection($request, $project, $before);
+            }
+        });
 
         if ($action == 'generate_document') {
             return Inertia::location(route('projects.generateSummaryDocument', ['project' => $project->id]));

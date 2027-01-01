@@ -22,24 +22,35 @@
         </template>
         <div class="max-w-7xl mx-auto pt-4 pb-10 sm:px-6 lg:px-8">
             <div class="bg-white shadow-sm overflow-hidden sm:rounded-lg my-4">
-                <div class="flex px-4 py-5 sm:px-6">
-                    <h3 class="flex-auto text-lg leading-6 font-medium text-gray-900">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-5 sm:px-6">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900">
                         ข้อมูลโครงการ
                     </h3>
-                    <div class="flex-auto text-right text-sm">
-                        <a :href="route('projects.edit', {project: item.id})" target="_blank" class="ml-4 text-orange-400 hover:text-orange-600">
-                            <PencilIcon class="inline-block h-4 w-4"/>
-                        </a>
-                        <a :href="route('projects.closureForm', {project: item.id})" class="ml-4 text-amber-600 hover:text-amber-800">
-                            แก้ไขรายจ่ายและผลประเมิน
-                        </a>
-                        <a :href="route('projects.show', {project: item.id})" target="_blank" class="ml-4 text-orange-500 hover:text-orange-700">
-                            รายละเอียดโครงการ
-                        </a>
-                        <a v-if="item.summary_document" class="ml-4 text-yellow-500 hover:text-yellow-700"
-                           :href="route('documents.show', {document: item.summary_document.id})" target="_blank">
-                            รายงานผล
-                        </a>
+                    <div class="flex w-full flex-col gap-2 text-sm sm:w-auto sm:flex-row sm:items-center sm:gap-4">
+                        <div class="flex flex-wrap items-center gap-x-2">
+                            <span class="text-gray-500">แก้ไข:</span>
+                            <a :href="route('projects.edit', {project: item.id})" target="_blank" class="text-blue-500 hover:text-blue-700">
+                                ข้อมูลโครงการ
+                            </a>
+                            <span class="text-gray-300">·</span>
+                            <a :href="route('projects.closureForm', {project: item.id})" target="_blank" class="text-blue-500 hover:text-blue-700">
+                                รายจ่าย/ผลประเมิน
+                            </a>
+                        </div>
+                        <span class="hidden sm:inline text-gray-300">|</span>
+                        <div class="flex flex-wrap items-center gap-x-2">
+                            <span class="text-gray-500">ดู:</span>
+                            <a :href="route('projects.show', {project: item.id})" target="_blank" class="text-orange-500 hover:text-orange-700">
+                                รายละเอียดโครงการ
+                            </a>
+                            <template v-if="item.summary_document">
+                                <span class="text-gray-300">·</span>
+                                <a :href="route('documents.show', {document: item.summary_document.id})" target="_blank"
+                                   class="text-orange-500 hover:text-orange-700">
+                                    รายงานผล
+                                </a>
+                            </template>
+                        </div>
                     </div>
                 </div>
                 <div class="border-t border-gray-200">

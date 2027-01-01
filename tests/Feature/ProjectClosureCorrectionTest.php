@@ -2,6 +2,7 @@
 
 use App\Jobs\NotifyProjectVerifyJob;
 use App\Models\Project;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Queue;
 
 function approvedProject(): Project {
@@ -47,4 +48,14 @@ test('students still cannot edit an approved closure', function () {
 
     $this->get("/projects/{$project->id}/closure")->assertForbidden();
     $this->post("/projects/{$project->id}/closure", correction($project))->assertForbidden();
+});
+
+test('a correction is not saved when its history cannot be written', function () {
+    $project = approvedProject();
+    actingAsFaculty();
+    Schema::drop('activity_log');
+
+    $this->post("/projects/{$project->id}/closure", correction($project))->assertServerError();
+
+    expect($project->fresh()->expense[0]['paid'])->toBe(80);
 });

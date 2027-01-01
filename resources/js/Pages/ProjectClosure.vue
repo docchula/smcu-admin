@@ -427,7 +427,8 @@ import JetInput from '@/Jetstream/Input.vue'
 import JetInputError from '@/Jetstream/InputError.vue'
 import JetLabel from '@/Jetstream/Label.vue'
 import JetSectionBorder from '@/Jetstream/SectionBorder.vue'
-import {computed} from 'vue';
+import {computed, onBeforeUnmount, onMounted} from 'vue';
+import {warnIfUnsaved} from '@/unsavedWarning';
 import {Link, useForm} from '@inertiajs/vue3'
 import {groupBy} from "lodash";
 import {PROJECT_PARTICIPANT_ROLES} from "@/static";
@@ -462,6 +463,13 @@ const staffCountCompliance = computed(() => {
     return participantsGrouped.value['staff'].length <= 0.66667 * (props.item.estimated_attendees ? Number(props.item.estimated_attendees) : props.item.participants.length);
 });
 
+// Unsaved changes
+let unsaved = null;
+onMounted(() => {
+    unsaved = warnIfUnsaved(() => [form.estimated_attendees, form.objectives, form.expense]);
+});
+onBeforeUnmount(() => unsaved?.stop());
+
 // Methods
 const submit = function () {
     if (form.objectives.filter(o => o.result && o.result.length > 0).length !== form.objectives.length) {
@@ -476,7 +484,9 @@ const submit = function () {
     } else {
         form.errors.expense = "";
     }
-    form.post(route('projects.closureSubmit', {project: props.item.id}));
+    form.post(route('projects.closureSubmit', {project: props.item.id}), {
+        onSuccess: () => unsaved?.markSaved(),
+    });
 };
 const generateSummaryDocument = function () {
     form.action = 'generate_document';
